@@ -12,5 +12,7 @@ data/backup_*
 # شفافية الريبو العام لا تتحمّل سجلات تشغيل تكشف المنطق
 data/*.csv
 data/*.json
+!data/marik_state.json
+!data/marik_trades.csv
 *.log
 wordpress_client_secrets.json

@@ -336,7 +336,9 @@ def run_symbol(mt5, base, st):
     stops_level = max(float(getattr(info, "trade_stops_level", 0) or 0),
                      float(getattr(info, "trade_freeze_level", 0) or 0))
 
-    rates = mt5.copy_rates(name, mt5.TIMEFRAME_M5, 0, 400)
+    rates = (mt5.copy_rates_from_pos(name, mt5.TIMEFRAME_M5, 0, 400)
+                 if hasattr(mt5, "copy_rates_from_pos")
+                 else mt5.copy_rates(name, mt5.TIMEFRAME_M5, 0, 400))
     if rates is None or len(rates) < 250:
         print(f"[marik] {name}: not enough bars", flush=True)
         return
@@ -347,10 +349,11 @@ def run_symbol(mt5, base, st):
     if x is None:
         print(f"[marik] {name}: warm-up", flush=True)
         return
-
     tick = mt5.symbol_info_tick(name)
     if tick is None:
         return
+    print(f"[marik] {name}: bars={len(c)} atr={x['atr']:.6f} rsi={x['rsi_now']:.1f} "
+          f"spread={(float(tick.ask)-float(tick.bid))/point:.1f}pt", flush=True)
     ask = float(tick.ask)
     spread_pts = (ask - float(tick.bid)) / point
     if spread_pts > MAX_SPREAD_POINTS:

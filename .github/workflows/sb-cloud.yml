@@ -58,6 +58,8 @@ jobs:
           MT5_SERVER: ${{ secrets.MT5_SERVER }}
           SB_SYMBOLS: ${{ vars.SB_SYMBOLS || 'EURUSD,GBPUSD,USDJPY,AUDUSD,NZDUSD,USDCAD,EURGBP' }}
           SB_DRY_RUN: ${{ vars.SB_DRY_RUN || '1' }}
+          SB_TREND_CANDLES: ${{ vars.SB_TREND_CANDLES || '8' }}
+          SB_SL_PIPS: ${{ vars.SB_SL_PIPS || '50' }}
           PYTHONIOENCODING: utf-8
           PYTHONUNBUFFERED: 1
         run: |

@@ -30,6 +30,7 @@ STOCH_D = int(os.environ.get("SB_STOCH_D", "3"))
 STOCH_SLOW = int(os.environ.get("SB_STOCH_SLOW", "3"))
 TREND_CANDLES = int(os.environ.get("SB_TREND_CANDLES", "8"))
 SL_PIPS = float(os.environ.get("SB_SL_PIPS", "50"))
+TP_PIPS = float(os.environ.get("SB_TP_PIPS", "0"))
 LOT = float(os.environ.get("SB_LOT", "0.01"))
 MAX_LOT = float(config.MAX_LOT or 0.01)
 DRY_RUN = os.environ.get("SB_DRY_RUN", "1") == "1"
@@ -161,6 +162,10 @@ def place(mt5, name, side, lots, sl, point, stops_level):
     if stops_level > 0 and abs(price - sl) < stops_level * point:
         return None, "stops_too_close"
 
+    tp = 0.0
+    if TP_PIPS > 0:
+        tp = price + TP_PIPS * pip_size(point) if side == "BUY" else price - TP_PIPS * pip_size(point)
+
     base = {
         "action": mt5.TRADE_ACTION_DEAL,
         "symbol": name,
@@ -168,7 +173,7 @@ def place(mt5, name, side, lots, sl, point, stops_level):
         "type": mt5.ORDER_TYPE_BUY if side == "BUY" else mt5.ORDER_TYPE_SELL,
         "price": round(price, dig),
         "sl": round(sl, dig),
-        "tp": 0.0,
+        "tp": round(tp, dig),
         "deviation": 20,
         "magic": MAGIC,
         "comment": "SBS",

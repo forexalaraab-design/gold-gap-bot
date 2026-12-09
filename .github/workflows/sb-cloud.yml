@@ -2,7 +2,7 @@ name: SBS Bot (Daily Trend + H4 Stochastic)
 
 on:
   schedule:
-    - cron: '0 * * * *'   # hourly
+    - cron: '*/5 * * * *'   # every 5 minutes
   workflow_dispatch:
 
 permissions:
@@ -86,6 +86,7 @@ jobs:
           SB_SYMBOLS: ${{ vars.SB_SYMBOLS || 'EURUSD,GBPUSD,USDJPY,AUDUSD,NZDUSD,USDCAD,EURGBP' }}
           SB_DRY_RUN: ${{ vars.SB_DRY_RUN || '1' }}
           SB_SL_PIPS: ${{ vars.SB_SL_PIPS || '50' }}
+          SB_TP_PIPS: ${{ vars.SB_TP_PIPS || '0' }}
           PYTHONIOENCODING: utf-8
           PYTHONUNBUFFERED: 1
         run: |

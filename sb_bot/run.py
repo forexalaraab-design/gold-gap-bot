@@ -291,13 +291,6 @@ def process_symbol(mt5, base, point_cache):
     latest_i, latest_dir = h_x[-1]
     latest_time = int(h1_time[latest_i])
 
-    if latest_time <= trend_start:
-        print(f"[sb] {name}: latest H1 crossover before H4 stochastic turn", flush=True)
-        return
-    if latest_dir != desired:
-        print(f"[sb] {name}: latest H1 crossover is opposite to H4 stochastic trend -> skip", flush=True)
-        return
-
     positions = [p for p in (mt5.positions_get() or [])
                  if p.symbol.upper() == name.upper() and int(p.magic) == MAGIC]
 
@@ -305,11 +298,18 @@ def process_symbol(mt5, base, point_cache):
         pos = positions[0]
         pos_dir = 1 if pos.type == mt5.POSITION_TYPE_BUY else -1
         if latest_dir != pos_dir and latest_time > int(pos.time):
-            print(f"[sb] {name}: EXIT signal (opposite crossover)", flush=True)
+            print(f"[sb] {name}: EXIT signal (opposite H1 crossover)", flush=True)
             ok, why = close(mt5, name, pos, point)
             print(f"[sb] {name}: close -> {why}", flush=True)
         else:
             print(f"[sb] {name}: in position, no exit yet", flush=True)
+        return
+
+    if latest_time <= trend_start:
+        print(f"[sb] {name}: latest H1 crossover before H4 stochastic turn", flush=True)
+        return
+    if latest_dir != desired:
+        print(f"[sb] {name}: latest H1 crossover is opposite to H4 stochastic trend -> skip", flush=True)
         return
 
     # entry

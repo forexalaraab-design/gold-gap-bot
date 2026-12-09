@@ -110,6 +110,16 @@ def fetch(mt5, name, tf, count):
     return fn(name, tf, 0, count)
 
 
+def fill_mode(mt5, name):
+    info = mt5.symbol_info(name)
+    fm = int(getattr(info, "filling_mode", 0) or 0)
+    if fm & 1:
+        return mt5.ORDER_FILLING_FOK
+    if fm & 2:
+        return mt5.ORDER_FILLING_IOC
+    return mt5.ORDER_FILLING_FOK
+
+
 def place(mt5, name, side, lots, sl, point, stops_level):
     tick = mt5.symbol_info_tick(name)
     if tick is None:
@@ -134,6 +144,7 @@ def place(mt5, name, side, lots, sl, point, stops_level):
         "magic": MAGIC,
         "comment": "SBS",
         "type_time": mt5.ORDER_TIME_GTC,
+        "filling": fill_mode(mt5, name),
     }
     if DRY_RUN:
         print(f"[sb][DRY] would OPEN {side} {lots} {name} @ {price:.5f} SL={sl:.5f}", flush=True)
@@ -164,6 +175,7 @@ def close(mt5, name, pos, point):
         "magic": MAGIC,
         "comment": "SBS-exit",
         "type_time": mt5.ORDER_TIME_GTC,
+        "filling": fill_mode(mt5, name),
     }
     if DRY_RUN:
         print(f"[sb][DRY] would CLOSE {pos.ticket} {name}", flush=True)

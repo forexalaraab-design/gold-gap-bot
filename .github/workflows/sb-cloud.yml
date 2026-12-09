@@ -43,36 +43,16 @@ jobs:
           $dir = $exe.Directory.FullName
           $cfgDir = Join-Path $dir "config"
           New-Item -ItemType Directory -Path $cfgDir -Force | Out-Null
-          $cfg = Join-Path $cfgDir "common.ini"
+          $cfg = "C:\sbs_common.ini"
           Set-Content -Path $cfg -Value "[Common]","Enable=1","[Experts]","Enabled=1","AllowDllImport=1" -Encoding ascii
+          Set-Content -Path (Join-Path $cfgDir "common.ini") -Value "[Common]","Enable=1","[Experts]","Enabled=1","AllowDllImport=1" -Encoding ascii
           Get-Process terminal64 -ErrorAction SilentlyContinue | Stop-Process -Force
           Start-Sleep -Seconds 5
-          Start-Process -FilePath $exe.FullName -ArgumentList "/portable", "/config:config", "/noreport"
-          Start-Sleep -Seconds 45
+          Start-Process -FilePath $exe.FullName -ArgumentList "/portable", "/config:C:\sbs_common.ini", "/noreport"
+          Start-Sleep -Seconds 60
           "MT5_TERMINAL_PATH=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
           Write-Host "MT5 at $($exe.FullName)"
-          Write-Host "--- common.ini before click ---"
-          Get-Content $cfg
-          Add-Type -AssemblyName UIAutomationClient
-          Add-Type -AssemblyName UIAutomationTypes
-          Start-Sleep -Seconds 90
-          $proc = Get-Process terminal64 | Select-Object -First 1
-          if ($proc) {
-            $root = [System.Windows.Automation.AutomationElement]::FromHandle($proc.MainWindowHandle)
-            $fc = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
-            $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $fc)
-            Write-Host "buttons: $($all.Count)"
-            foreach ($b in $all) { Write-Host "BTN: $($b.Current.Name)" }
-            foreach ($b in $all) {
-              $n = $b.Current.Name
-              if ($n -match 'Auto|Trade') {
-                Write-Host "clicking: $n"
-                try { $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { Write-Host "invoke failed: $_" }
-              }
-            }
-          } else { Write-Host "no terminal64 process" }
-          Start-Sleep -Seconds 5
-          Write-Host "--- common.ini after click ---"
+          Write-Host "--- config ---"
           Get-Content $cfg
 
       - name: Run SBS

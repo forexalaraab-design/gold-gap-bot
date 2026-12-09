@@ -54,6 +54,28 @@ jobs:
           Write-Host "MT5 at $($exe.FullName)"
           Write-Host "--- config ---"
           Get-Content $cfg
+          Add-Type -AssemblyName UIAutomationClient
+          Add-Type -AssemblyName UIAutomationTypes
+          $proc = Get-Process terminal64 | Select-Object -First 1
+          if ($proc) {
+            $root = [System.Windows.Automation.AutomationElement]::RootElement
+            $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $proc.Id)
+            $wins = $root.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)
+            Write-Host "windows: $($wins.Count)"
+            foreach ($w in $wins) { Write-Host "WIN: $($w.Current.Name) | $($w.Current.ClassName)" }
+            foreach ($w in $wins) {
+              $fc = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+              $all = $w.FindAll([System.Windows.Automation.TreeScope]::Descendants, $fc)
+              foreach ($b in $all) { Write-Host "BTN: $($b.Current.Name)" }
+              foreach ($b in $all) {
+                if ($b.Current.Name -match 'Auto|Trade') {
+                  Write-Host "clicking: $($b.Current.Name)"
+                  try { $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { Write-Host "invoke failed: $_" }
+                }
+              }
+            }
+          } else { Write-Host "no terminal64 process" }
+          Start-Sleep -Seconds 5
 
       - name: Run SBS
         shell: pwsh

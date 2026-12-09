@@ -51,7 +51,27 @@ jobs:
           Start-Sleep -Seconds 45
           "MT5_TERMINAL_PATH=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
           Write-Host "MT5 at $($exe.FullName)"
-          Write-Host "--- common.ini ---"
+          Write-Host "--- common.ini before click ---"
+          Get-Content $cfg
+          Add-Type -AssemblyName UIAutomationClient
+          Add-Type -AssemblyName UIAutomationTypes
+          $proc = Get-Process terminal64 | Select-Object -First 1
+          if ($proc) {
+            $root = [System.Windows.Automation.AutomationElement]::FromHandle($proc.MainWindowHandle)
+            $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, "AutoTrading")
+            $btn = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
+            if ($btn) {
+              Write-Host "clicking AutoTrading"
+              $btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            } else {
+              Write-Host "AutoTrading button not found; listing buttons"
+              $fc = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+              $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $fc)
+              foreach ($b in $all) { Write-Host "BTN: $($b.Current.Name)" }
+            }
+          } else { Write-Host "no terminal64 process" }
+          Start-Sleep -Seconds 5
+          Write-Host "--- common.ini after click ---"
           Get-Content $cfg
 
       - name: Run SBS

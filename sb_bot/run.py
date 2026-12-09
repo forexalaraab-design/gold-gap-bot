@@ -125,14 +125,16 @@ def place(mt5, name, side, lots, sl, point, stops_level):
     if tick is None:
         return None, "no_tick"
     price = float(tick.ask if side == "BUY" else tick.bid)
-    dig = int(mt5.symbol_info(name).digits)
+    info = mt5.symbol_info(name)
+    dig = int(info.digits)
     if side == "BUY" and not (sl < price):
         return None, "bad_sl_buy"
     if side == "SELL" and not (sl > price):
         return None, "bad_sl_sell"
     if stops_level > 0 and abs(price - sl) < stops_level * point:
         return None, "stops_too_close"
-    req = {
+
+    base = {
         "action": mt5.TRADE_ACTION_DEAL,
         "symbol": name,
         "volume": float(lots),
@@ -144,18 +146,34 @@ def place(mt5, name, side, lots, sl, point, stops_level):
         "magic": MAGIC,
         "comment": "SBS",
         "type_time": mt5.ORDER_TIME_GTC,
-        "filling": fill_mode(mt5, name),
     }
     if DRY_RUN:
         print(f"[sb][DRY] would OPEN {side} {lots} {name} @ {price:.5f} SL={sl:.5f}", flush=True)
         return {"order": 0, "price": price, "volume": lots}, "dry_run"
-    chk = mt5.order_check(req)
-    if chk is None or int(getattr(chk, "retcode", -1)) != 0:
-        return None, f"order_check:{getattr(chk,'retcode',None) if chk else mt5.last_error()}"
-    res = mt5.order_send(req)
-    if res is None or int(res.retcode) != int(mt5.TRADE_RETCODE_DONE):
-        return None, f"order_send:{getattr(res,'retcode',None) if res else mt5.last_error()}"
-    return {"order": res.order, "price": res.price, "volume": res.volume}, "ok"
+
+    fm = int(getattr(info, "filling_mode", 0) or 0)
+    cands = []
+    for bit, val in ((1, mt5.ORDER_FILLING_FOK), (2, mt5.ORDER_FILLING_IOC)):
+        if fm & bit and val not in cands:
+            cands.append(val)
+    for val in (mt5.ORDER_FILLING_FOK, mt5.ORDER_FILLING_IOC, mt5.ORDER_FILLING_RETURN):
+        if val not in cands:
+            cands.append(val)
+
+    last_err = "no_fill_candidate"
+    for filling in cands:
+        req = dict(base)
+        req["filling"] = filling
+        chk = mt5.order_check(req)
+        rc = int(getattr(chk, "retcode", -1)) if chk is not None else -1
+        if rc != 0:
+            last_err = f"check:{rc}"
+            continue
+        res = mt5.order_send(req)
+        if res is not None and int(res.retcode) == int(mt5.TRADE_RETCODE_DONE):
+            return {"order": res.order, "price": res.price, "volume": res.volume}, f"ok fill={filling}"
+        last_err = f"send:{getattr(res,'retcode',None) if res else mt5.last_error()}"
+    return None, last_err
 
 
 def close(mt5, name, pos, point):
@@ -299,6 +317,9 @@ def main():
         print(f"[sb] account_match={match} equity={float(acc.equity) if acc else 0:.2f}", flush=True)
         print(f"[sb] config symbols={len(SYMBOLS)} slPips={SL_PIPS} "
               f"h4Stoch={STOCH_K}/{STOCH_D}/{STOCH_SLOW} dryRun={DRY_RUN}", flush=True)
+        ti = mt5.terminal_info()
+        print(f"[sb] trade_allowed={getattr(acc, 'trade_allowed', None)} "
+              f"terminal_trade_allowed={getattr(ti, 'trade_allowed', None)}", flush=True)
         for base in SYMBOLS:
             try:
                 process_symbol(mt5, base, None)

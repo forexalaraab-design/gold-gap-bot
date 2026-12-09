@@ -11,6 +11,8 @@ Rules (from the video):
 import os
 import sys
 import json
+import time
+import subprocess
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -118,6 +120,31 @@ def fill_mode(mt5, name):
     if fm & 2:
         return mt5.ORDER_FILLING_IOC
     return mt5.ORDER_FILLING_FOK
+
+
+def toggle_autotrade():
+    """Send Ctrl+E to the terminal window (MT5's Algo Trading shortcut)."""
+    ps = r'''
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class W {
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+}
+"@
+$p = Get-Process terminal64 | Select-Object -First 1
+if ($p) {
+  $h = $p.MainWindowHandle
+  [W]::ShowWindow($h, 9) | Out-Null
+  [W]::SetForegroundWindow($h) | Out-Null
+  Start-Sleep -Milliseconds 800
+  [System.Windows.Forms.SendKeys]::SendWait("^e")
+}
+'''
+    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
+                   capture_output=True)
 
 
 def place(mt5, name, side, lots, sl, point, stops_level):
@@ -320,6 +347,12 @@ def main():
         ti = mt5.terminal_info()
         print(f"[sb] trade_allowed={getattr(acc, 'trade_allowed', None)} "
               f"terminal_trade_allowed={getattr(ti, 'trade_allowed', None)}", flush=True)
+        if not (ti and getattr(ti, "trade_allowed", False)):
+            print("[sb] enabling autotrade via Ctrl+E", flush=True)
+            toggle_autotrade()
+            time.sleep(4)
+            ti = mt5.terminal_info()
+            print(f"[sb] after toggle terminal_trade_allowed={getattr(ti, 'trade_allowed', None)}", flush=True)
         for base in SYMBOLS:
             try:
                 process_symbol(mt5, base, None)

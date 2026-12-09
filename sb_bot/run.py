@@ -37,12 +37,20 @@ STATE_FILE = os.path.join(config.DATA_DIR, "sb_state.json")
 
 # ---------------------------------------------------------------- indicators
 def sma(arr, n):
+    """Simple moving average that tolerates leading NaNs (rolling window sum)."""
     out = np.full(len(arr), np.nan)
     if len(arr) < n:
         return out
-    out[n - 1] = np.mean(arr[:n])
-    for i in range(n, len(arr)):
-        out[i] = out[i - 1] + (arr[i] - arr[i - n]) / n
+    s = 0.0
+    cnt = 0
+    for i in range(len(arr)):
+        s += arr[i]
+        cnt += 1
+        if cnt > n:
+            s -= arr[i - n]
+            cnt -= 1
+        if cnt == n:
+            out[i] = s / n
     return out
 
 

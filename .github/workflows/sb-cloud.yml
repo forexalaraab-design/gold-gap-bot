@@ -68,7 +68,7 @@ jobs:
             $cfgDir = Join-Path $exeDir "config"
             New-Item -ItemType Directory -Path $cfgDir -Force | Out-Null
             $cfgPath = Join-Path $cfgDir "common.ini"
-            Add-Content -Path $cfgPath -Value @("", "[Experts]", "Enabled=1", "AllowDllImport=1", "") -Encoding ascii
+            Set-Content -Path $cfgPath -Value "[Common]","Enable=1","[Experts]","Enabled=1","AllowDllImport=1" -Encoding ascii
             Start-Process -FilePath $found -ArgumentList @("/portable", "/headless", "/config:config", "/noreport")
             Start-Sleep -Seconds 30
           }

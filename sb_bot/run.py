@@ -268,7 +268,8 @@ def process_symbol(mt5, base, point_cache):
     if res is None:
         print(f"[sb] {name}: OPEN FAILED {why}", flush=True)
     else:
-        print(f"[sb] {name}: OPENED {'BUY' if desired==1 else 'SELL'} {res['volume']} "
+        tag = "WOULD OPEN (dry)" if DRY_RUN else "OPENED"
+        print(f"[sb] {name}: {tag} {'BUY' if desired==1 else 'SELL'} {res['volume']} "
               f"@ {res['price']:.5f} SL={sl:.5f}", flush=True)
 
 

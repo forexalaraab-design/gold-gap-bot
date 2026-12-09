@@ -35,20 +35,24 @@ jobs:
           $setup = "C:\mt5setup.exe"
           $url = "https://download.terminal.free/cdn/web/fusion.markets.pty/mt5/fusionmarkets5setup.exe"
           Invoke-WebRequest -Uri $url -OutFile $setup -UseBasicParsing
-          $p = Start-Process -FilePath $setup -ArgumentList "/auto", "/portable" -PassThru -Wait
-          $candidates = @(
-            "C:\Program Files\Fusion Markets MetaTrader 5\terminal64.exe",
-            "C:\Program Files\Fusion Markets MT5\terminal64.exe",
-            "C:\Program Files\MetaTrader 5\terminal64.exe",
-            (Join-Path $env:LOCALAPPDATA "MetaTrader 5\terminal64.exe")
-          )
-          $found = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-          if ($found) {
-            "MT5_TERMINAL_PATH=$found" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
-            Write-Host "MT5 at $found"
-          } else {
-            Write-Host "::error::terminal64.exe not found"
-          }
+          Start-Process -FilePath $setup -ArgumentList "/auto", "/portable" -Wait
+          Start-Sleep -Seconds 20
+          $roots = @("C:\Program Files", "C:\Program Files (x86)", $env:LOCALAPPDATA, "C:\")
+          $exe = Get-ChildItem -Path $roots -Filter terminal64.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { Write-Host "::error::terminal64.exe not found"; exit 1 }
+          $dir = $exe.Directory.FullName
+          $cfgDir = Join-Path $dir "config"
+          New-Item -ItemType Directory -Path $cfgDir -Force | Out-Null
+          $cfg = Join-Path $cfgDir "common.ini"
+          Set-Content -Path $cfg -Value "[Common]","Enable=1","[Experts]","Enabled=1","AllowDllImport=1" -Encoding ascii
+          Get-Process terminal64 -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep -Seconds 5
+          Start-Process -FilePath $exe.FullName -ArgumentList "/portable", "/config:config", "/noreport"
+          Start-Sleep -Seconds 45
+          "MT5_TERMINAL_PATH=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
+          Write-Host "MT5 at $($exe.FullName)"
+          Write-Host "--- common.ini ---"
+          Get-Content $cfg
 
       - name: Run SBS
         shell: pwsh
@@ -62,16 +66,4 @@ jobs:
           PYTHONIOENCODING: utf-8
           PYTHONUNBUFFERED: 1
         run: |
-          $found = $env:MT5_TERMINAL_PATH
-          if ($found -and (Test-Path $found)) {
-            $exeDir = Split-Path $found
-            $cfgDir = Join-Path $exeDir "config"
-            New-Item -ItemType Directory -Path $cfgDir -Force | Out-Null
-            $cfgPath = Join-Path $cfgDir "common.ini"
-            Set-Content -Path $cfgPath -Value "[Common]","Enable=1","[Experts]","Enabled=1","AllowDllImport=1" -Encoding ascii
-            Start-Process -FilePath $found -ArgumentList @("/portable", "/config:config", "/noreport")
-            Start-Sleep -Seconds 40
-            Write-Host "--- common.ini ---"
-            Get-Content $cfgPath
-          }
           python sb_bot/run.py

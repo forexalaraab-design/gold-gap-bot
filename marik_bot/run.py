@@ -404,6 +404,10 @@ def main():
         return 1
     try:
         st = load_state()
+        acc = mt5().account_info()
+        expected = int(os.environ.get("MT5_LOGIN", "0") or 0)
+        match = bool(acc is not None and int(acc.login) == expected)
+        print(f"[marik] account_match={match} equity={float(acc.equity) if acc else 0:.2f}", flush=True)
         for base in SYMBOLS:
             try:
                 run_symbol(mt5(), base, st)

@@ -2,8 +2,8 @@
 """sb_bot/run.py — H4 trend filter + H1 stochastic crossover (GitHub Actions poller).
 
 Rules (from the video):
-- H4: last 8 candles all bullish -> BUY only; all bearish -> SELL only (trend filter).
-- Stochastic (14,3,3) on H1: latest crossover after the H4 trend start, after candle close -> entry.
+- H4: Stochastic (14,3,3) K>D = uptrend / K<D = downtrend (trend filter).
+- Stochastic (14,3,3) on H1: latest crossover after the H4 trend turn, after candle close -> entry.
 - Exit: opposite H1 crossover after entry. No TP. SL = 50 pips beyond entry.
 - 20/80: never exit just for an extreme; extremes are confirmation while in trend.
 - One position per symbol; no new position until the current one is closed.
@@ -187,7 +187,7 @@ def process_symbol(mt5, base, point_cache):
 
     h1 = fetch(mt5, name, mt5.TIMEFRAME_H1, 1500)
     h4 = fetch(mt5, name, mt5.TIMEFRAME_H4, 600)
-    if h1 is None or len(h1) < 100 or h4 is None or len(h4) < TREND_CANDLES + 5:
+    if h1 is None or len(h1) < 100 or h4 is None or len(h4) < 30:
         print(f"[sb] {name}: not enough history", flush=True)
         return
 
@@ -205,23 +205,35 @@ def process_symbol(mt5, base, point_cache):
         print(f"[sb] {name}: no H1 crossovers yet", flush=True)
         return
 
-    # H4 trend filter: last N H4 candles all bullish / all bearish
-    trend = trend_dir(h4o, h4c, TREND_CANDLES)
-    if trend == 0:
-        print(f"[sb] {name}: no clear {TREND_CANDLES}-candle H4 trend", flush=True)
+    # H4 trend filter: Stochastic (14,3,3) — K vs D
+    hk4, hd4 = stochastic(h4["high"].astype(float), h4["low"].astype(float), h4c,
+                         STOCH_K, STOCH_D, STOCH_SLOW)
+    h4_x = crossovers(hk4, hd4)
+    if not h4_x:
+        print(f"[sb] {name}: no H4 stochastic crossovers yet", flush=True)
+        return
+    last_h4_i, last_h4_dir = h4_x[-1]
+    if hk4[-1] > hd4[-1]:
+        desired = 1
+    elif hk4[-1] < hd4[-1]:
+        desired = -1
+    else:
+        print(f"[sb] {name}: H4 K/D flat -> skip", flush=True)
+        return
+    if last_h4_dir != desired:
+        print(f"[sb] {name}: H4 stochastic trend not established by latest cross -> skip", flush=True)
         return
 
-    trend_start = int(h4_time[-TREND_CANDLES])
-    desired = trend
+    trend_start = int(h4_time[last_h4_i])
 
     latest_i, latest_dir = h_x[-1]
     latest_time = int(h1_time[latest_i])
 
     if latest_time <= trend_start:
-        print(f"[sb] {name}: latest H1 crossover before H4 trend start", flush=True)
+        print(f"[sb] {name}: latest H1 crossover before H4 stochastic turn", flush=True)
         return
     if latest_dir != desired:
-        print(f"[sb] {name}: latest H1 crossover is opposite to H4 trend -> skip", flush=True)
+        print(f"[sb] {name}: latest H1 crossover is opposite to H4 stochastic trend -> skip", flush=True)
         return
 
     positions = [p for p in (mt5.positions_get() or [])
@@ -273,7 +285,7 @@ def main():
         match = bool(acc is not None and int(acc.login) == expected)
         print(f"[sb] account_match={match} equity={float(acc.equity) if acc else 0:.2f}", flush=True)
         print(f"[sb] config symbols={len(SYMBOLS)} slPips={SL_PIPS} "
-              f"trendCandles={TREND_CANDLES} dryRun={DRY_RUN}", flush=True)
+              f"h4Stoch={STOCH_K}/{STOCH_D}/{STOCH_SLOW} dryRun={DRY_RUN}", flush=True)
         for base in SYMBOLS:
             try:
                 process_symbol(mt5, base, None)

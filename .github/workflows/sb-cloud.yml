@@ -1,0 +1,74 @@
+name: SBS Bot (Daily Trend + H4 Stochastic)
+
+on:
+  schedule:
+    - cron: '0 * * * *'   # hourly
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sbs-bot
+  cancel-in-progress: false
+
+jobs:
+  run-sbs:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install MetaTrader5
+          python -m pip install -r requirements_multi.txt
+
+      - name: Install Fusion MT5 terminal
+        shell: pwsh
+        run: |
+          $setup = "C:\mt5setup.exe"
+          $url = "https://download.terminal.free/cdn/web/fusion.markets.pty/mt5/fusionmarkets5setup.exe"
+          Invoke-WebRequest -Uri $url -OutFile $setup -UseBasicParsing
+          $p = Start-Process -FilePath $setup -ArgumentList "/auto", "/portable" -PassThru -Wait
+          $candidates = @(
+            "C:\Program Files\Fusion Markets MetaTrader 5\terminal64.exe",
+            "C:\Program Files\Fusion Markets MT5\terminal64.exe",
+            "C:\Program Files\MetaTrader 5\terminal64.exe",
+            (Join-Path $env:LOCALAPPDATA "MetaTrader 5\terminal64.exe")
+          )
+          $found = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if ($found) {
+            "MT5_TERMINAL_PATH=$found" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
+            Write-Host "MT5 at $found"
+          } else {
+            Write-Host "::error::terminal64.exe not found"
+          }
+
+      - name: Run SBS
+        shell: pwsh
+        env:
+          MT5_LOGIN: ${{ secrets.MT5_LOGIN }}
+          MT5_PASSWORD: ${{ secrets.MT5_PASSWORD }}
+          MT5_SERVER: ${{ secrets.MT5_SERVER }}
+          SB_SYMBOLS: ${{ vars.SB_SYMBOLS || 'EURUSD,GBPUSD,USDJPY,AUDUSD,NZDUSD,XAUUSD' }}
+          SB_DRY_RUN: ${{ vars.SB_DRY_RUN || '1' }}
+          PYTHONIOENCODING: utf-8
+          PYTHONUNBUFFERED: 1
+        run: |
+          $found = $env:MT5_TERMINAL_PATH
+          if ($found -and (Test-Path $found)) {
+            $exeDir = Split-Path $found
+            $cfgDir = Join-Path $exeDir "config"
+            New-Item -ItemType Directory -Path $cfgDir -Force | Out-Null
+            $cfgPath = Join-Path $cfgDir "common.ini"
+            Add-Content -Path $cfgPath -Value @("", "[Experts]", "Enabled=1", "AllowDllImport=1", "") -Encoding ascii
+            Start-Process -FilePath $found -ArgumentList @("/portable", "/headless", "/config:config", "/noreport")
+            Start-Sleep -Seconds 30
+          }
+          python sb_bot/run.py

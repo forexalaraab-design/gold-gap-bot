@@ -58,6 +58,10 @@ jobs:
           MT5_SERVER: ${{ secrets.MT5_SERVER }}
           MARIK_SYMBOLS: ${{ vars.MARIK_SYMBOLS || 'USDJPY,EURUSD' }}
           MARIK_DRY_RUN: ${{ vars.MARIK_DRY_RUN || '0' }}
+          MARIK_STRATEGY_B: ${{ vars.MARIK_STRATEGY_B || '0' }}
+          MARIK_NO_TRADE_BEFORE_CLOSE: ${{ vars.MARIK_NO_TRADE_BEFORE_CLOSE || '60' }}
+          MARIK_SESSION_START: ${{ vars.MARIK_SESSION_START || '8' }}
+          MARIK_SESSION_END: ${{ vars.MARIK_SESSION_END || '20' }}
           PYTHONIOENCODING: utf-8
           PYTHONUNBUFFERED: 1
         run: |

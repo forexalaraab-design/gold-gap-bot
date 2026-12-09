@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""sb_bot/run.py — Daily trend + H4 Stochastic crossover strategy (GitHub Actions poller).
+"""sb_bot/run.py — H4 trend filter + H1 stochastic crossover (GitHub Actions poller).
 
 Rules (from the video):
-- Daily: last 8 candles all bullish -> BUY only; all bearish -> SELL only.
-- Stochastic (14,3,3) on daily: last crossover sets the reference time.
-- H4: first/latest crossover after that time, after candle close -> entry.
-- Exit: opposite H4 crossover after entry. No TP. SL = 50 pips beyond entry.
+- H4: last 8 candles all bullish -> BUY only; all bearish -> SELL only (trend filter).
+- Stochastic (14,3,3) on H1: latest crossover after the H4 trend start, after candle close -> entry.
+- Exit: opposite H1 crossover after entry. No TP. SL = 50 pips beyond entry.
 - 20/80: never exit just for an extreme; extremes are confirmation while in trend.
+- One position per symbol; no new position until the current one is closed.
 """
 import os
 import sys
@@ -20,7 +20,7 @@ import numpy as np  # noqa: E402
 
 MAGIC = 20261210
 SYMBOLS = [s.strip().upper() for s in os.environ.get(
-    "SB_SYMBOLS", "EURUSD,GBPUSD,USDJPY,AUDUSD,NZDUSD,XAUUSD").split(",") if s.strip()]
+    "SB_SYMBOLS", "EURUSD,GBPUSD,USDJPY,AUDUSD,NZDUSD,USDCAD,EURGBP").split(",") if s.strip()]
 SUFFIX = (config.MT5_SYMBOL_SUFFIX or "").upper()
 
 STOCH_K = int(os.environ.get("SB_STOCH_K", "14"))
@@ -185,55 +185,43 @@ def process_symbol(mt5, base, point_cache):
     stops = max(float(getattr(info, "trade_stops_level", 0) or 0),
                 float(getattr(info, "trade_freeze_level", 0) or 0))
 
-    d1 = fetch(mt5, name, mt5.TIMEFRAME_D1, 200)
-    h4 = fetch(mt5, name, mt5.TIMEFRAME_H4, 1500)
-    if d1 is None or len(d1) < 50 or h4 is None or len(h4) < 100:
+    h1 = fetch(mt5, name, mt5.TIMEFRAME_H1, 1500)
+    h4 = fetch(mt5, name, mt5.TIMEFRAME_H4, 600)
+    if h1 is None or len(h1) < 100 or h4 is None or len(h4) < TREND_CANDLES + 5:
         print(f"[sb] {name}: not enough history", flush=True)
         return
 
-    do = d1["close"].astype(float)
-    d_open = d1["open"].astype(float)
-    d_time = d1["time"].astype(int)
+    h1c = h1["close"].astype(float)
+    h1o = h1["open"].astype(float)
+    h1_time = h1["time"].astype(int)
     h4c = h4["close"].astype(float)
     h4o = h4["open"].astype(float)
     h4_time = h4["time"].astype(int)
 
-    dk, dd = stochastic(h4["high"].astype(float), h4["low"].astype(float), h4c,
+    hk, hd = stochastic(h1["high"].astype(float), h1["low"].astype(float), h1c,
                        STOCH_K, STOCH_D, STOCH_SLOW)
-    dc, ddc = stochastic(d1["high"].astype(float), d1["low"].astype(float), do,
-                        STOCH_K, STOCH_D, STOCH_SLOW)
-    d_x = crossovers(dc, ddc)
-    h_x = crossovers(dk, dd)
-    if not d_x or not h_x:
-        print(f"[sb] {name}: no crossovers yet", flush=True)
+    h_x = crossovers(hk, hd)
+    if not h_x:
+        print(f"[sb] {name}: no H1 crossovers yet", flush=True)
         return
 
-    trend = trend_dir(d_open, do, TREND_CANDLES)
-    last_d_i, last_d_dir = d_x[-1]
-    last_d_time = int(d_time[last_d_i])
-
-    if trend == 1:
-        desired = 1
-    elif trend == -1:
-        desired = -1
-    else:
-        print(f"[sb] {name}: no clear {TREND_CANDLES}-candle trend", flush=True)
+    # H4 trend filter: last N H4 candles all bullish / all bearish
+    trend = trend_dir(h4o, h4c, TREND_CANDLES)
+    if trend == 0:
+        print(f"[sb] {name}: no clear {TREND_CANDLES}-candle H4 trend", flush=True)
         return
 
-    # last daily crossover must agree with the trend direction
-    if last_d_dir != desired:
-        print(f"[sb] {name}: trend {'up' if desired==1 else 'down'} but last daily crossover is "
-              f"{'bull' if last_d_dir==1 else 'bear'} -> skip", flush=True)
-        return
+    trend_start = int(h4_time[-TREND_CANDLES])
+    desired = trend
 
     latest_i, latest_dir = h_x[-1]
-    latest_time = int(h4_time[latest_i])
+    latest_time = int(h1_time[latest_i])
 
-    if latest_time <= last_d_time:
-        print(f"[sb] {name}: no H4 crossover after daily crossover", flush=True)
+    if latest_time <= trend_start:
+        print(f"[sb] {name}: latest H1 crossover before H4 trend start", flush=True)
         return
     if latest_dir != desired:
-        print(f"[sb] {name}: latest H4 crossover is opposite -> skip", flush=True)
+        print(f"[sb] {name}: latest H1 crossover is opposite to H4 trend -> skip", flush=True)
         return
 
     positions = [p for p in (mt5.positions_get() or [])
@@ -262,7 +250,7 @@ def process_symbol(mt5, base, point_cache):
         entry = float(tick.bid)
         sl = entry + sl_dist
     print(f"[sb] {name}: SIGNAL {'BUY' if desired==1 else 'SELL'} "
-          f"(trend {'up' if desired==1 else 'down'}, H4 xover {latest_time})", flush=True)
+          f"(H4 trend {'up' if desired==1 else 'down'}, H1 xover {latest_time})", flush=True)
     res, why = place(mt5, name, "BUY" if desired == 1 else "SELL",
                      min(LOT, MAX_LOT), sl, point, stops)
     if res is None:

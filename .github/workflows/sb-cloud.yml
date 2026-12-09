@@ -69,7 +69,9 @@ jobs:
             New-Item -ItemType Directory -Path $cfgDir -Force | Out-Null
             $cfgPath = Join-Path $cfgDir "common.ini"
             Set-Content -Path $cfgPath -Value "[Common]","Enable=1","[Experts]","Enabled=1","AllowDllImport=1" -Encoding ascii
-            Start-Process -FilePath $found -ArgumentList @("/portable", "/headless", "/config:config", "/noreport")
-            Start-Sleep -Seconds 30
+            Start-Process -FilePath $found -ArgumentList @("/portable", "/config:config", "/noreport")
+            Start-Sleep -Seconds 40
+            Write-Host "--- common.ini ---"
+            Get-Content $cfgPath
           }
           python sb_bot/run.py

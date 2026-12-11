@@ -5,7 +5,7 @@ sb_bot/rsi2.py — RSI(2) mean reversion, short holds (<=5 bars), one position p
 Rules (validated on daily data, OOS 2022+):
   long  : close > SMA200 and RSI(2) < 10
   short : close < SMA200 and RSI(2) > 90
-  exit  : RSI(2) > 70 (long) / < 30 (short), trend flip, or 5 bars max
+  exit  : RSI(2) > 70 (long) / < 30 (short), trend flip, or 1 daily bar max
   SL    : max(2 * ATR(14), 0.20% of price); no TP (time/RSI exit)
   One position per symbol; no new entry while a position is open.
 
@@ -34,7 +34,7 @@ SELL_LEVEL = float(os.environ.get("RSI_SELL", "90"))
 EXIT_HI = float(os.environ.get("RSI_EXIT_HI", "70"))
 EXIT_LO = float(os.environ.get("RSI_EXIT_LO", "30"))
 SMA_N = int(os.environ.get("RSI_SMA", "200"))
-MAX_HOLD = int(os.environ.get("RSI_MAX_HOLD", "5"))
+MAX_HOLD = int(os.environ.get("RSI_MAX_HOLD", "1"))
 ATR_N = 14
 ATR_MULT = 2.0
 SL_MIN_PCT = 0.002

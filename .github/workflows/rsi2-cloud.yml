@@ -52,26 +52,7 @@ jobs:
           Start-Sleep -Seconds 60
           "MT5_TERMINAL_PATH=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
           Write-Host "MT5 at $($exe.FullName)"
-          # Enable Algo Trading (AutoTrade) in the terminal, otherwise order_send fails 10027.
-          Add-Type -AssemblyName UIAutomationClient
-          Add-Type -AssemblyName UIAutomationTypes
-          $proc = Get-Process terminal64 | Select-Object -First 1
-          if ($proc) {
-            $root = [System.Windows.Automation.AutomationElement]::RootElement
-            $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $proc.Id)
-            $wins = $root.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)
-            foreach ($w in $wins) {
-              $fc = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.ControlType]::Button)
-              $all = $w.FindAll([System.Windows.Automation.TreeScope]::Descendants, $fc)
-              foreach ($b in $all) {
-                if ($b.Current.Name -match 'Auto|Trade') {
-                  Write-Host "clicking AutoTrade: $($b.Current.Name)"
-                  try { $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { Write-Host "invoke failed: $_" }
-                }
-              }
-            }
-          } else { Write-Host "no terminal64 process" }
-          Start-Sleep -Seconds 5
+          # AutoTrading is enabled by sb_bot/rsi2.py itself (Ctrl+E if needed).
 
       - name: Run RSI2
         shell: pwsh

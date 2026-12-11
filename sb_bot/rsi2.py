@@ -13,6 +13,7 @@ Default is DRY RUN. For real orders set RSI_EXECUTE=1 and RSI_DRY_RUN=0.
 """
 import math
 import os
+import subprocess
 import sys
 import time
 from datetime import datetime, timezone
@@ -354,6 +355,50 @@ def process_symbol(mt5, base):
         print(f"[rsi2] {name}: {tag} {side} {res['volume']} @ {res['price']:.5f} SL={sl:.5f}", flush=True)
 
 
+def _toggle_autotrade():
+    """Send Ctrl+E to the MT5 window (Algo Trading on/off), like the terminal shortcut."""
+    ps = r"""
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class W {
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+}
+"@
+$p = Get-Process terminal64 | Select-Object -First 1
+if ($p) {
+  $h = $p.MainWindowHandle
+  [W]::ShowWindow($h, 9) | Out-Null
+  [W]::SetForegroundWindow($h) | Out-Null
+  Start-Sleep -Milliseconds 800
+  [System.Windows.Forms.SendKeys]::SendWait("^e")
+  Write-Host "sent Ctrl+E"
+} else { Write-Host "no terminal64" }
+"""
+    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
+                   capture_output=True)
+
+
+def ensure_autotrade(mt5):
+    ti = mt5.terminal_info()
+    acc = mt5.account_info()
+    ok_ti = bool(ti and getattr(ti, "trade_allowed", False))
+    ok_acc = bool(acc is not None and getattr(acc, "trade_allowed", False))
+    if ok_ti and ok_acc:
+        return True
+    print("[rsi2] AutoTrade disabled -> sending Ctrl+E", flush=True)
+    _toggle_autotrade()
+    time.sleep(6)
+    ti = mt5.terminal_info()
+    acc = mt5.account_info()
+    ok_ti = bool(ti and getattr(ti, "trade_allowed", False))
+    ok_acc = bool(acc is not None and getattr(acc, "trade_allowed", False))
+    print(f"[rsi2] AutoTrade after toggle: terminal={ok_ti} account={ok_acc}", flush=True)
+    return ok_ti and ok_acc
+
+
 def print_stats(mt5):
     try:
         deals = mt5.get_last_n_deals(500) or []
@@ -401,6 +446,8 @@ def main():
         print(f"[rsi2] account_match={match} equity={float(acc.equity) if acc else 0:.2f} "
               f"symbols={SYMBOLS} maxHold={MAX_HOLD} dryRun={DRY_RUN} execute={EXECUTE} "
               f"maxRisk={RSI_MAX_RISK_PCT:.2%}", flush=True)
+        if not ensure_autotrade(mt5):
+            print("[rsi2] WARNING: AutoTrade still disabled; orders will be rejected", flush=True)
         print_stats(mt5)
         for base in SYMBOLS:
             try:

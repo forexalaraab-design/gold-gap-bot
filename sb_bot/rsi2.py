@@ -268,7 +268,8 @@ def place(mt5, name, side, lots, sl_dist, point, stops_level):
         res = mt5.order_send(req)
         if res is not None and int(res.retcode) == int(mt5.TRADE_RETCODE_DONE):
             return {"order": res.order, "price": res.price, "volume": res.volume}, f"ok fill={filling}"
-        last_err = f"send:{getattr(res,'retcode',None) if res else mt5.last_error()}"
+        last_err = (f"send:{getattr(res,'retcode',None) if res else mt5.last_error()}:"
+                    f"{getattr(res,'comment','') if res else mt5.last_error()}")
     return None, last_err
 
 

@@ -148,6 +148,37 @@ if ($p) {
                    capture_output=True)
 
 
+def print_stats(mt5):
+    """Win rate / avg win / avg loss / expectancy from closed deals of this bot."""
+    try:
+        deals = mt5.get_last_n_deals(500) or []
+    except Exception:
+        deals = []
+    profits = []
+    for d in deals:
+        try:
+            if int(getattr(d, "magic", -1)) != MAGIC:
+                continue
+            if int(getattr(d, "entry", 0)) not in (mt5.DEAL_ENTRY_OUT, mt5.DEAL_ENTRY_OUT_BY):
+                continue
+            profits.append(float(getattr(d, "profit", 0) or 0))
+        except Exception:
+            continue
+    if not profits:
+        print("[sb] stats: no closed deals yet", flush=True)
+        return
+    wins = [p for p in profits if p > 0]
+    losses = [p for p in profits if p < 0]
+    n = len(wins) + len(losses)
+    wr = len(wins) / n if n else 0.0
+    aw = sum(wins) / len(wins) if wins else 0.0
+    al = abs(sum(losses) / len(losses)) if losses else 0.0
+    exp = wr * aw - (1 - wr) * al
+    print(f"[sb] stats n={n} win={len(wins)} loss={len(losses)} wr={wr:.1%} "
+          f"avgWin={aw:.2f} avgLoss={al:.2f} expectancy={exp:.2f} net={sum(profits):.2f}",
+          flush=True)
+
+
 def place(mt5, name, side, lots, sl, point, stops_level):
     tick = mt5.symbol_info_tick(name)
     if tick is None:
@@ -358,6 +389,7 @@ def main():
             time.sleep(4)
             ti = mt5.terminal_info()
             print(f"[sb] after toggle terminal_trade_allowed={getattr(ti, 'trade_allowed', None)}", flush=True)
+        print_stats(mt5)
         for base in SYMBOLS:
             try:
                 process_symbol(mt5, base, None)

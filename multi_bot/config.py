@@ -14,7 +14,6 @@ SYMBOLS = [
 # ===== الجدولة =====
 SCAN_HOUR_UTC = int(os.environ.get("MULTI_SCAN_HOUR", "8"))
 SCAN_MINUTE = int(os.environ.get("MULTI_SCAN_MINUTE", "0"))
-HOLD_HOURS = int(os.environ.get("MULTI_HOLD_HOURS", "24"))
 
 # ===== thresholds =====
 MIN_CONFIDENCE = float(os.environ.get("MULTI_MIN_CONFIDENCE", "0.50"))
@@ -83,8 +82,11 @@ HIGH_IMPACT_BLOCK_MINUTES = int(os.environ.get("MULTI_HIGH_IMPACT_BLOCK", "30"))
 MAX_SPREAD_USD = float(os.environ.get("MULTI_MAX_SPREAD_USD", "3.0"))
 MIN_VOLUME = int(os.environ.get("MULTI_MIN_VOLUME", "1"))
 
-# ===== بوابة التنفيذ (2026-10-29) — الافتراضي: لا أوامر إطلاقاً =====
+# ===== بوابة التنفيذ (2026-12-11) — الافتراضي المحلي: لا أوامر إطلاقاً =====
 # MULTI_EXECUTE=1 هو الشرط الأول، ولا يكفي وحده: بوابة المخاطرة أدناه.
+# الافتراضي هنا "0" (قرار المايسترو 2026-11-01: أقل صلاحية محلياً من السحابة).
+# السحابة لا تعتمد على هذا الافتراض — workflow يضبط MULTI_EXECUTE صراحةً.
+# للتنفيذ المحلي: ضع MULTI_EXECUTE=1 MULTI_DRY_RUN=0 في نفس الجملة.
 EXECUTE_ENABLED = os.environ.get("MULTI_EXECUTE", "0") == "1"
 # 2026-10-29 (طلب المستخدم): أُلغيت بوابة 300$ المسطّحة.
 # بديلها ليس فراغاً بل **حدّ مخاطرة نسبي**: خطر الصفقة الواحدة ≤ 5% من حقوق الملكية.
@@ -105,9 +107,11 @@ MAX_CONSECUTIVE_LOSSES = int(os.environ.get("MULTI_MAX_CONSEC_LOSSES", "2"))
 BROKER_DEDUP_HOURS = int(os.environ.get("MULTI_BROKER_DEDUP_HOURS", "20"))
 STABILIZE_SEC = float(os.environ.get("MULTI_STABILIZE_SEC", "3"))
 
-# ===== الفحص الجاف (2026-10-29) =====
-# يبني الطلب ويمرره على مدقق الوسيط `order_check` ثم يتوقف — لا `order_send` أبداً.
-# غايته إثبات أن مسار التنفيذ صالح للوسيط بلا أي مخاطرة.
+# ===== الفحص الجاف (2026-11-01) =====
+# مع MULTI_DRY_RUN=1: يبني الطلب ويمرره على مدقق الوسيط `order_check`
+# ثم يتوقف — لا `order_send` أبداً؛ غايته إثبات صالحية المسار بلا مخاطرة.
+# الافتراضي هنا "1" (جاف افتراضيًا — قرار المايسترو 2026-11-01)؛
+# السحابة تضبط MULTI_DRY_RUN="0" صراحةً في workflow فلا تتأثر.
 DRY_RUN = os.environ.get("MULTI_DRY_RUN", "1") == "1"
 
 # ===== بيانات MT5 =====

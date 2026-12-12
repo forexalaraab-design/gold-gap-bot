@@ -16,3 +16,5 @@ data/*.json
 !data/marik_trades.csv
 *.log
 wordpress_client_secrets.json
+# local agent handoff / secrets
+.agent-handoff/

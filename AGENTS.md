@@ -320,7 +320,14 @@
 
 ## 4) هندسة/جودة
 
-- كل تعديل: شغّل `python -m py_compile config.py main.py live.py cbot.py gold_price.py live_mt5.py mt5_broker.py`.
+- كل تعديل: شغّل الثلاثة الآتية واجعلها خضراء قبل التسليم:
+  1. `python -m compileall -q -x "[.]venv|__pycache__|[.]git" .`
+  2. `python tools/check_encoding.py`  ← يفشل على BOM أو mojibake أو `U+FFFD`
+  3. `python -m pytest`
+  (2026-12-11: استُبدلت قائمة الملفات السبعة القديمة في هذا البند —
+  `main.py`/`live.py`/`cbot.py`/`gold_price.py`/`live_mt5.py`/`mt5_broker.py`
+  و`config.py` لم تعد موجودة في الجذر بعد إزالة بوت cTrader، فأمر
+  `py_compile` القديم كان يفشل دائماً ولا يفحص شيئاً.)
 - لا تكسر توقيعات الدوال العامة (`_human_label`, `platform_momentum`,
   `yahoo_momentum`, `_poll_jitter`, `_jittered_volume`, `_skip_signal`).
 - لا تلتزم/تدفع (commit/push) إلا بطلب صريح من المستخدم.

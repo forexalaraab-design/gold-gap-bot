@@ -96,11 +96,14 @@ def position_size(balance, entry_price, sl_price, symbol):
         if sl_pips <= 0:
             return 0
         lots = risk_per_trade / (sl_pips * 1000)
-        lots = max(0.01, round(lots, 2))
+        lots = round(lots, 2)
+        # لا نفرض الحد الأدنى إذا كان سيتجاوز سقف المخاطرة.
+        if lots < 0.01:
+            return 0.0
         # 2026-10-29: سقف صلب في الكود — لا يُتجاوز من env
         return min(lots, getattr(config, "MAX_LOT", 0.01))
     except Exception:
-        return 0.01
+        return 0.0
 
 
 def jitter_price(price, frac=config.ENTRY_JITTER_FRAC):

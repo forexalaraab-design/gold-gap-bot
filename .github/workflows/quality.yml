@@ -1,0 +1,52 @@
+name: Quality gate
+
+# بوابة جودة مستقلة: ترميز + ترجمة كل الوحدات + اختبارات جافة.
+# لا جدولة (بلا cron) ولا تنفيذ أوامر — هذه السلسلة لا تلمس الحساب إطلاقاً.
+on:
+  push:
+    paths:
+      - "**.py"
+      - "**.yml"
+      - "**.yaml"
+      - "requirements*.txt"
+      - "pytest.ini"
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: quality-gate
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  checks:
+    runs-on: windows-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest
+
+      - name: Encoding gate (BOM / mojibake / replacement chars)
+        run: python tools/check_encoding.py
+
+      - name: Byte-compile every module
+        run: python -m compileall -q -x "[.]venv|__pycache__|[.]git|[.]agent-handoff" .
+
+      - name: Unit tests (dry — no orders, no network)
+        run: python -m pytest

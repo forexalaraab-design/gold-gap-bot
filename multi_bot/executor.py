@@ -5,9 +5,13 @@ multi_bot/executor.py — تنفيذ الصفقات عبر MT5
 import os
 import time
 import json
+import math
+import threading
 from datetime import datetime, timezone
 
 from multi_bot import config, guard
+
+_EXECUTION_LOCK = threading.Lock()
 
 
 def _mt5():
@@ -104,17 +108,29 @@ def _prepare(symbol, side, lots, sl, tp):
     info = mt5.symbol_info(sym)
     if info is None:
         return None, f"symbol not found: {sym}"
+    if side not in ("BUY", "SELL"):
+        return None, "invalid_side"
     order_type = mt5.ORDER_TYPE_BUY if side == "BUY" else mt5.ORDER_TYPE_SELL
     tick = mt5.symbol_info_tick(sym)
     if tick is None:
         return None, f"tick not found: {sym}"
-    price = tick.ask if side == "BUY" else tick.bid
-    if side == "BUY":
-        if float(sl) >= price:
-            sl, tp = tp, sl
-    elif side == "SELL":
-        if float(sl) <= price:
-            sl, tp = tp, sl
+    price = float(tick.ask if side == "BUY" else tick.bid)
+    try:
+        sl, tp = float(sl), float(tp)
+    except (TypeError, ValueError):
+        return None, "invalid_stops"
+    if not all(math.isfinite(v) and v > 0 for v in (price, sl, tp)):
+        return None, "non_finite_price_or_stops"
+    digits = int(getattr(info, "digits", 0) or 0)
+    point = float(getattr(info, "point", 0.0) or 0.0)
+    min_distance = max(float(getattr(info, "trade_stops_level", 0) or 0), float(getattr(info, "trade_freeze_level", 0) or 0)) * point
+    if side == "BUY" and not (sl < price < tp):
+        return None, "bad_stops_buy"
+    if side == "SELL" and not (sl > price > tp):
+        return None, "bad_stops_sell"
+    if min_distance > 0 and (abs(price - sl) < min_distance or abs(tp - price) < min_distance):
+        return None, "stops_too_close"
+    price, sl, tp = (round(v, digits) for v in (price, sl, tp))
     request = {
         "action": mt5.TRADE_ACTION_DEAL,
         "symbol": sym,
@@ -176,6 +192,10 @@ def open_position(symbol, side, lots, sl, tp):
     # 2026-10-29: حارس **على مستوى الحساب كله** من حقيقة الوسيط.
     # القديم كان يفحص الرمز نفسه عبر positions_get() على تيرمنال يُقلع للتو
     # فيرجع فارغاً ⇒ 129 صفقة مفتوحة في وقت واحد.
+    if config.DRY_RUN:
+        return None, "dry_run_enabled"
+    if not config.EXECUTE_ENABLED:
+        return None, "execution_disabled"
     if float(lots) > config.MAX_LOT:
         return None, f"lot_cap:{config.MAX_LOT}"
 
@@ -200,7 +220,18 @@ def open_position(symbol, side, lots, sl, tp):
     if blocked:
         return None, f"blocked:{why}"
 
-    result = mt5.order_send(request)
+    with _EXECUTION_LOCK:
+        blocked, why = guard.exposure_gate(symbol, add_risk_usd=loss)
+        if blocked:
+            return None, f"blocked:{why}"
+        check = mt5.order_check(request)
+        if check is None:
+            return None, f"order_check_none:{mt5.last_error()}"
+        check_code = int(getattr(check, "retcode", -1))
+        accepted = {0, int(getattr(mt5, "TRADE_RETCODE_DONE", 10009)), int(getattr(mt5, "TRADE_RETCODE_PLACED", 10008))}
+        if check_code not in accepted:
+            return None, "order_check_rejected:%s:%s" % (check_code, getattr(check, "comment", ""))
+        result = mt5.order_send(request)
     if result is None:
         return None, f"order_send failed: {mt5.last_error()}"
     if result.retcode != mt5.TRADE_RETCODE_DONE:

@@ -105,7 +105,12 @@ def main(argv):
         if not problems:
             continue
         bad += 1
-        rel = os.path.relpath(path, ROOT)
+        try:
+            rel = os.path.relpath(path, ROOT)
+        except ValueError:
+            # أقراص مختلفة (المستودع D:\ و tmp C:\ في السحابة) — relpath
+            # يرمي ValueError؛ نعرض المسار المطلق كي لا ينهار التقرير.
+            rel = path
         print("FAIL %s" % rel)
         for lineno, rule, excerpt in problems:
             print("     L%s [%s] %s" % (lineno, rule, excerpt))

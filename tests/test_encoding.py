@@ -58,3 +58,18 @@ def test_checker_accepts_clean_arabic(tmp_path):
                     encoding="utf-8")
     code, out = _run(str(good))
     assert code == 0, out
+
+
+def test_checker_survives_a_cross_drive_relpath(monkeypatch, tmp_path):
+    """فشل فعلي في السحابة (2026-12-12): المستودع على D:\\ و tmp على C:\\ —
+    os.path.relpath يرمي ValueError وينهار التقرير قبل طباعة القاعدة."""
+    import tools.check_encoding as checker
+    bad = tmp_path / "cross_drive.py"
+    bad.write_bytes(b"\xef\xbb\xbf# -*- coding: utf-8 -*-\n")
+
+    def _raise(a, start=None):
+        raise ValueError("path is on mount 'C:', start on mount 'D:'")
+
+    monkeypatch.setattr(checker.os.path, "relpath", _raise)
+    code = checker.main(["check_encoding.py", str(bad)])
+    assert code == 1          # يبقى الفشل صحيحاً (BOM) — بلا انهيار

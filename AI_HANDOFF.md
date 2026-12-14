@@ -1,6 +1,6 @@
 # AI Handoff — gold-gap-bot
 
-Last updated: 2026-12-11
+Last updated: 2026-12-14
 Project: XAUUSD / multi-pair MT5 bot + research backtests
 GitHub: https://github.com/forexalaraab-design/gold-gap-bot
 Branch: `main`
@@ -21,8 +21,12 @@ Latest commit included in this handoff: `4d64e07` (cap RSI2 positions at one dai
 - The account is a **demo** account; equity was about `279.11` USD with 0 open positions.
 
 The project contains several generations of bots. The currently deployed live strategy is
-`sb_bot/rsi2.py` (RSI2 mean reversion, one daily bar max). Other folders are older/parallel
-bots and research frameworks.
+the **MACD + EMA200 H1 bot** (`main_macd.py` + `multi_bot/strat_macd_ma200.py`, workflow
+`macd-bot.yml`, symbols XAUUSD/XAGUSD/NAS100). The RSI2 bot was **deleted on 2026-12-14**
+(user request; workflow disabled then files removed — see
+`team_room/2026-12-14-delete-rsi2-bot.md`). The SBS bot (`sb-cloud.yml`) is **disabled but
+its code remains** (`sb_bot/run.py`). Other folders are older/parallel bots and research
+frameworks.
 
 ---
 
@@ -37,8 +41,10 @@ bots and research frameworks.
   - Entry point: `main_multi.py`.
   - This is the older multi-pair AI-analyst bot; the old multi-trade daily logic was rejected.
 - `sb_bot/run.py` — short-term stochastic bot: H4 stochastic trend filter + H1 stochastic
-  crossover, 50-pip SL, one position per symbol, no re-entry while open.
-- `sb_bot/rsi2.py` — **current live strategy**: RSI2 mean reversion, daily bars, max 1 daily bar.
+  crossover, 50-pip SL, one position per symbol, no re-entry while open. Its workflow
+  `sb-cloud.yml` is **disabled** (2026-12-14) but the code remains.
+- ~~`sb_bot/rsi2.py`~~ — **deleted 2026-12-14** (was the RSI2 mean-reversion bot; workflow
+  `rsi2-cloud.yml` and the `RSI_*` repo variables were removed with it).
 - `ai_bot_v2/` — separate/older bot directory; inspect its README/code before relying on it.
 - `MARIK.mq5` — MT5/MQL5 EA (Marik). `ScalpEA_v1.mq4` is MT4/legacy and is not the target platform.
 - `gate7_engine.py`, `gate7_portfolio.py` — 7-gate TSMOM research framework and portfolio runner.
@@ -52,16 +58,32 @@ bots and research frameworks.
 - `audit_7gates.py`, `gate7_*.py` — validation gates.
 - `data/` — runtime state/trades/calendar caches. Mostly gitignored; `data/marik_state.json`
   and `data/marik_trades.csv` are exceptions.
-- `.github/workflows/rsi2-cloud.yml` — current CI for the RSI2 bot.
-- Older workflows: `marik-cloud.yml`, `multi-bot.yml`, `sb-cloud.yml`, `short-bot.yml`.
+- `.github/workflows/macd-bot.yml` — current CI for the live MACD+EMA200 H1 bot.
+- `.github/workflows/rsi2-cloud.yml` — **deleted 2026-12-14** (RSI2 bot removed).
+- Older workflows: `marik-cloud.yml`, `multi-bot.yml`, `sb-cloud.yml` (disabled),
+  `short-bot.yml`, `quality.yml`.
 - `PROJECT_HANDOFF.md`, `PROJECT_SUMMARY.md`, `BOT_DATA_FOR_AI.md` — prior handoff notes
   (gitignored, locally available).
 
 ---
 
-## 3. Current live strategy: RSI2
+## 3. RSI2 bot — DELETED 2026-12-14 (kept for history only)
 
-### Rules (`sb_bot/rsi2.py`)
+> **Removed by user request.** The workflow `.github/workflows/rsi2-cloud.yml`,
+> the code `sb_bot/rsi2.py`, and the five `RSI_*` repo variables were deleted;
+> the workflow was disabled on GitHub first (`gh workflow disable`), no runs were
+> in flight, and it had **0 open positions** (magic `20261211`) at deletion time.
+> Deliberation record: `team_room/2026-12-14-delete-rsi2-bot.md`.
+> Its last state was `RSI_EXECUTE=1` / `RSI_DRY_RUN=0` (live execution armed,
+> never fired in that configuration). To revive it: restore both files from git
+> history and re-create the variables — do **not** rebuild it from memory without
+> re-reading the old workflow.
+>
+> Everything below this banner is the historical description of that bot, kept
+> only so its rules remain auditable. **Do not follow any block below — the file
+> no longer exists.**
+
+### Rules (historical — `sb_bot/rsi2.py`, deleted)
 - Daily (`TIMEFRAME_D1`) bars, 400 bars requested.
 - Long when `close > SMA200` and `RSI(2) < 10`.
 - Short when `close < SMA200` and `RSI(2) > 90`.
@@ -76,13 +98,13 @@ bots and research frameworks.
   0.01 lot, the trade is skipped.
 - Magic number `20261211`, comment `RSI2`.
 
-### Symbols
+### Symbols (historical)
 - Default/env: `EURUSD,GBPUSD,NAS100,SP500`.
 - MT5 resolution tries the base name, suffix, common suffixes, and index aliases
   (`NAS100`/`US100`/`NDX1!`, `SP500`/`SPX500`/`US500`). In the last run, `SP500`
   resolved to `US500`, and `NAS100` to `NAS100`.
 
-### Execution / safety
+### Execution / safety (historical)
 - Default is **dry run**: `RSI_EXECUTE=0` or `RSI_DRY_RUN=1`.
 - Real orders require `RSI_EXECUTE=1` and `RSI_DRY_RUN=0`.
 - The bot checks `terminal_info().trade_allowed` and `account_info().trade_allowed`;
@@ -92,7 +114,7 @@ bots and research frameworks.
 - Order rejections are logged with retcode/comment. MT5 `10027` was caused by AutoTrade
   being disabled; the bot now enables it before ordering.
 
-### CI / deployment
+### CI / deployment (historical — workflow deleted 2026-12-14)
 - Workflow: `.github/workflows/rsi2-cloud.yml`
 - Trigger: schedule every 15 minutes plus `workflow_dispatch`.
 - Runner: `windows-latest`, installs Fusion Markets MT5, logs in with GitHub secrets
@@ -107,28 +129,23 @@ bots and research frameworks.
   15-minute schedule can queue; concurrency group `rsi2-bot`, no cancel-in-progress.
 - The bot toggles AutoTrade itself, so the workflow no longer needs UI automation.
 
-### Last verified live state
+### Last verified live state (historical)
 - Local and cloud connection: login `619482`, `FusionMarkets-Demo`, equity `279.11`,
   0 positions.
 - Latest successful run `48843733775`: `maxHold=1`, `dryRun=False execute=True`,
   AutoTrade enabled, all four symbols had no signal at that moment, 0 positions.
 - No live trade has been opened yet by the RSI2 bot.
 
-### Run locally
-```bat
-cd /d "C:\Users\1234\Desktop\مجلد جديد (2)"
-set RSI_EXECUTE=1
-set RSI_DRY_RUN=0
-set RSI_SYMBOLS=EURUSD,GBPUSD,NAS100,SP500
-set RSI_MAX_HOLD=1
-set RSI_MAX_RISK_PCT=0.01
-"C:\Users\1234\AppData\Local\Programs\Python\Python312\python.exe" sb_bot\rsi2.py
-```
-Dry run: omit `RSI_EXECUTE` or set `RSI_DRY_RUN=1`.
+### Run locally — REMOVED
+> The block that used to live here set `RSI_*` env vars and ran
+> `sb_bot\rsi2.py` — **that file no longer exists** (deleted 2026-12-14).
+> Restoring it requires `git checkout <old-commit> -- sb_bot/rsi2.py`
+> `.github/workflows/rsi2-cloud.yml`, plus re-creating the `RSI_*` variables.
 
-Useful env vars: `RSI_LOT` (default 0.01), `RSI_MAX_HOLD` (default 1),
-`RSI_BUY`/`RSI_SELL`/`RSI_EXIT_HI`/`RSI_EXIT_LO` (10/90/70/30), `RSI_SMA` (200),
-`MT5_LOGIN`, `MT5_PASSWORD`, `MT5_SERVER`, `MT5_PATH`.
+Historical env vars (for reference only, no file to feed them to): `RSI_LOT`
+(default 0.01), `RSI_MAX_HOLD` (default 1), `RSI_BUY`/`RSI_SELL`/`RSI_EXIT_HI`/
+`RSI_EXIT_LO` (10/90/70/30), `RSI_SMA` (200), `MT5_LOGIN`, `MT5_PASSWORD`,
+`MT5_SERVER`, `MT5_PATH`.
 
 ---
 
@@ -149,7 +166,7 @@ Data: Yahoo daily, 2010-01-01 to present; OOS split at 2022-01-01; costs per sid
 - hold=5: **+45.18%** OOS, MaxDD **-3.45%**, 234 trades, 61.5% win,
   MC P(>0)=100%, p5 +19.55%, costs×2 +42.93%, random median -0.47% / p90 +10.03%,
   equal-weight buy&hold +0.04% (DD -7.80%).
-- hold=1 (current live cap): **+18.10%** OOS, MaxDD **-4.69%** (buy=10).
+- hold=1 (the cap that was deployed live before deletion): **+18.10%** OOS, MaxDD **-4.69%** (buy=10).
 - hold=2: +32.64%, DD -3.01%.
 - Parameter robustness (buy 5/10/15 × hold 1/2/3/5/7): all tested portfolio combinations
   were positive; range roughly +8% to +81%, DD mostly -3% to -4.7%.
@@ -170,14 +187,14 @@ Data: Yahoo daily, 2010-01-01 to present; OOS split at 2022-01-01; costs per sid
 
 ---
 
-## 5. Other bots / context (do not mix with RSI2)
+## 5. Other bots / context (RSI2 deleted 2026-12-14)
 
 - `multi_bot` + `main_multi.py`: AI-analyst multi-pair scanner using calendar, sentiment,
   technical scores, MT5 execution, guard/risk and kill-switch. It has its own symbols
   (FX majors, XAUUSD, NAS100) and risk settings. The old multi-trade daily logic was
   rejected; the current constraint is one position per symbol and no re-entry while open.
 - `sb_bot/run.py`: H4 stochastic trend + H1 stochastic crossover, 50-pip SL, one position
-  per symbol. It is a separate strategy from RSI2 and is not the current live RSI2 workflow.
+  per symbol. It is a separate strategy; its workflow `sb-cloud.yml` is disabled (2026-12-14).
 - `ai_bot_v2/`: separate bot; inspect before use.
 - `MARIK.mq5`: MT5 EA. `ScalpEA_v1.mq4`: MT4 legacy, not the target platform.
 - YouTube automation and the router issue are separate projects/items, not part of this repo.
@@ -193,8 +210,8 @@ Data: Yahoo daily, 2010-01-01 to present; OOS split at 2022-01-01; costs per sid
   variables with defaults.
 - `config_local.py`: local machine config, including app client ID/secret and MT5 login/
   password/server/path. It is gitignored.
-- `.github/workflows/rsi2-cloud.yml`: CI, secrets, repo variables, AutoTrade handling
-  (now handled by the bot).
+- `.github/workflows/macd-bot.yml`: CI for the live MACD bot; the old RSI2 workflow
+  file was deleted 2026-12-14 (see section 3).
 - `requirements_multi.txt`: Python dependencies.
 
 ---
@@ -242,12 +259,10 @@ No `*.pem`, `*.key`, `id_rsa`, or similar private key files were found in the pr
 - MT5 order `10027` = AutoTrade disabled; fixed by the bot's Ctrl+E toggle.
 - CI terminal installation is slow (~9–10 min), so a 15-minute schedule may queue.
 - `SP500` resolves to `US500` on this MT5 build; `NAS100` resolves to `NAS100`.
-- The bot uses one fixed symbol list; adding symbols requires `RSI_SYMBOLS` and matching
-  MT5 aliases.
-- Live risk sizing depends on MT5 `tick_size`/`tick_value`/`volume_step`; if those are
-  zero or missing, it falls back to `RSI_LOT` (0.01).
-- The workflow's `RSI_EXECUTE`/`RSI_DRY_RUN` repo variables control live vs dry run;
-  changing them requires a re-run.
+- The RSI2 bot used one fixed symbol list (`RSI_SYMBOLS`) and index aliases; the bot
+  itself was deleted 2026-12-14.
+- Live risk sizing (RSI2) depended on MT5 `tick_size`/`tick_value`/`volume_step`; if those
+  were zero or missing, it fell back to `RSI_LOT` (0.01).
 - `multi_bot` and `sb_bot` are separate systems; do not assume state/positions are shared.
 - The RSI2 bot has no explicit total-exposure guard across symbols; add one if needed.
 
@@ -257,7 +272,8 @@ No `*.pem`, `*.key`, `id_rsa`, or similar private key files were found in the pr
 
 1. Read this file and `.agent-handoff/secrets.json` locally.
 2. Confirm the working tree: `git status`; ensure `.agent-handoff/` is not tracked.
-3. Verify MT5 connection with `sb_bot/rsi2.py` in dry-run first.
+3. Verify MT5 connection with the live bot (`main_macd.py`) — dry-run/local read first;
+   do not use `sb_bot/rsi2.py` (deleted 2026-12-14).
 4. Check live positions/equity before enabling execution; the last known state was 0 positions.
 5. If changing strategy parameters, rerun `research/portfolio_rsi.py` and
    `research/validate.py` before touching the live workflow.

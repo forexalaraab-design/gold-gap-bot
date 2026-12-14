@@ -114,7 +114,7 @@ jobs:
               )
               $found = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
               if ($found) { break }
-              Write-Host "::warning::attempt $a: terminal not found after install"
+              Write-Host "::warning::attempt ${a}: terminal not found after install"
             } catch {
               Write-Host "::warning::attempt $a failed: $($_.Exception.Message)"
             }

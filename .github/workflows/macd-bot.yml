@@ -4,21 +4,23 @@ name: MACD MA200 Gold H1 Bot — Cloud MT5
 #   استقلال تام عن Multi-Pair Daily Bot — جدولة وenv وconcurrency منفصلة.
 #   الحدّ الأعلى للسلسلة هنا 4 (قرار المستخدم المسجَّل) — multi-bot يبقى 2.
 #   الإشارة تُقيَّم على آخر شمعة H1 مغلقة؛ cron كل ساعة يقلّل هدر الإشارة.
+# 2026-12-14 (team_room/2026-12-14-macd-cloud-reliability.md):
+#   قياس: تسليم cron ≈7% (3/45) + عطل جدولة عام في المنصة (دراسة 636
+#   ورکفلاو: 547 شغّلت 1-3/يوم) ⇒ لا اعتماد على schedule. الحل: **سلسلة
+#   ذاتية الإرسال** — كل وظيفة تحارس الطابور (لا مضاعفة)، تشغّل البوت
+#   مرتين بفاصل 10 دقائق، ثم تُرسل وريثها عبر workflow_dispatch
+#   (GITHUB_TOKEN مسموح له بهذا الاستثناء). cron بقي حارس استيقاظ:
+#   إن ماتت السلسلة يمرّ أول cron الحارس ويُولّدها خلال ≤20 دقيقة.
 
 on:
   schedule:
-    # أفضل-الحالة: تأخير GitHub cron المقاس سابقاً 44 دقيقة — حارس
-    # الحداثة في الكود يقبل ≤90 دقيقة ويرفض المتأخر.
-    # 2026-12-14 (team_room/2026-12-14-macd-cloud-reliability.md):
-    #   قياس سجل كامل: 3 تشغيلات من ~45 متوقعة (7%) بمحاولة/ساعة واحدة
-    #   عند الذروة — إسقاط GitHub المعروف عند بداية الساعة (مذكور في
-    #   تعليق multi-bot بتاريخ 10-29). الحل: 3 محاولات/ساعة at :13/:33/:53
-    #   (off-peak) لامتصاص الإسقاط — أسوأ فجوة محتملة 20 دقيقة.
+    # حارس استيقاظ فقط — التسليم الفعلي عبر السلسلة (انظر الأعلى).
     - cron: "13,33,53 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: write   # gh run list (الحارس) + gh workflow run (الوريث)
 
 concurrency:
   group: macd-bot
@@ -27,9 +29,30 @@ concurrency:
 jobs:
   run-macd-bot:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
 
     steps:
+      # الحارس: أي run آخر لـmacd-bot queued/in_progress ⇒ خروج فوري.
+      # الانتظار 45 ث يطوي «الأب» (إرسال الوريث آخر خطوة فيه) قبل الفحص.
+      - name: Chain guard (skip if another run is alive)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          Start-Sleep -Seconds 45
+          try {
+            $raw = gh run list --repo $env:GITHUB_REPOSITORY --workflow macd-bot.yml --limit 8 --json databaseId,status
+            if ($LASTEXITCODE -ne 0) { Write-Host "::warning::guard query failed - proceeding"; exit 0 }
+            $list = $raw | ConvertFrom-Json
+            $others = @($list | Where-Object { [string]$_.databaseId -ne [string]$env:RUN_ID -and ($_.status -eq 'queued' -or $_.status -eq 'in_progress') })
+            if ($others.Count -gt 0) {
+              Write-Host "chain alive - skipping (run #$($others[0].databaseId) $($others[0].status))"
+              exit 0
+            }
+          } catch { Write-Host "::warning::guard parse failed - proceeding"; exit 0 }
+          Write-Host "chain idle - taking over"
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -138,7 +161,14 @@ jobs:
           } else {
             Write-Host "no MT5_TERMINAL_PATH - relying on initialize default"
           }
-          python main_macd.py
+          # سلسلة ذاتية: تشغيلان بفاصل 10 دقائق لكل وظيفة — الوريث يُرسل
+          # في خطوة Dispatch بعد Persist (فشل تشغيل واحد لا يقتل الرابطة).
+          for ($i = 1; $i -le 2; $i++) {
+            Write-Host "=== MACD iteration $i/2 ==="
+            python main_macd.py
+            if ($LASTEXITCODE -ne 0) { Write-Host "::warning::main_macd exit=$LASTEXITCODE" }
+            if ($i -lt 2) { Start-Sleep -Seconds 600 }
+          }
 
       - name: Persist state
         shell: pwsh
@@ -164,6 +194,17 @@ jobs:
           if (-not $ok) { $ok = Save-State 3 }
           if (-not $ok) { Write-Host "::warning::persist failed after 3 attempts"; exit 0 }
           Write-Host "persist OK"
+
+      # رابطة السلسلة التالية — GITHUB_TOKEN مسموح له بإطلاق
+      # workflow_dispatch (الاستثناء الوحيد في وثائق GitHub).
+      - name: Dispatch next chain link
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run macd-bot.yml --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { Write-Host "::warning::dispatch failed - cron watchdog will restart"; exit 0 }
+          Write-Host "next chain link dispatched"
 
       - name: Upload run logs (4-week evidence)
         if: always()

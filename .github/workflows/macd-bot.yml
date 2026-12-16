@@ -149,7 +149,7 @@ jobs:
           MULTI_MAX_CONSEC_LOSSES: "4"
           # نطاق الاختبار (قرار المستخدم 2026-12-12 بعد قياس التكرار):
           # XAUUSD + XAGUSD + NAS100 — الثلاثة صمدوا خارج العينة (OOS 2026).
-          MACD_SYMBOLS: "XAUUSD,XAGUSD,NAS100"
+          MACD_SYMBOLS: "XAUUSD,XAGUSD,NAS100,GER40"
           MACD_BARS: "300"
           MACD_MAX_SIGNAL_AGE_MIN: "90"
           PYTHONIOENCODING: utf-8

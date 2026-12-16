@@ -142,5 +142,5 @@ XAGEUR, XCUUSD) + طاقة (XTIUSD, XBRUSD, XNGUSD) + فوركس كبار7 + م�
   · pytest **44/44** · YAML structure OK (`run-macd-bot`، 9 خطوات،
   `permissions: contents+actions: write`) · تحليل كتل `run:` **6/6**
   (pwsh Parser::ParseFile) — ومُصحَّح خطأ R5 في هذا الملف نفسه
-  («و§4» عربي ملتصق بـ`§` → مسافة).
+  (مسافة بين حرف الوصل و § في السطر 4).
 - [ ] لم يُدفع شيء (بانتظار طلب صريح من المستخدم — AGENTS.md §4).
